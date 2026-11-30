@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -23,15 +24,21 @@ import com.example.melonhub.R
 import com.example.melonhub.ui.theme.MelonhubTheme
 import com.example.melonhub.ui.theme.RetroNegro
 import com.example.melonhub.ui.theme.RetroPoster
+import com.example.melonhub.viewmodel.reseñasViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyAppTopBar(
-    navController: NavController
+    navController: NavController,
+    viewModel: reseñasViewModel = viewModel()
 ) {
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    // COMPRUEBA SI ES LA PANTALLA DETALLE
+    val isDetalle = currentRoute == "${Rutas.DETALLE}/{reseñaId}"
+    val reseñaId = navBackStackEntry?.arguments?.getLong("reseñaId")
 
     TopAppBar(
         modifier = Modifier
@@ -55,6 +62,23 @@ fun MyAppTopBar(
             if (currentRoute != Rutas.HOME) {
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(painter = painterResource(R.drawable.arrow_back), contentDescription = "Volver")
+                }
+            }
+        },
+
+        actions = {
+            if (isDetalle && reseñaId != null) {
+                IconButton(
+                    onClick = {
+                        viewModel.eliminarReseña(reseñaId)
+                        navController.popBackStack()
+                    }
+                ) {
+                    Icon (
+                        painter = painterResource(R.drawable.delete_icon),
+                        contentDescription = "Eliminar reseña",
+                        tint = Color.LightGray
+                    )
                 }
             }
         },
