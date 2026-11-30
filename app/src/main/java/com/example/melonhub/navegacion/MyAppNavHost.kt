@@ -1,9 +1,12 @@
 package com.example.melonhub.navegacion
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -17,6 +20,9 @@ import com.example.melonhub.ui.screen.HomeScreen
 import com.example.melonhub.ui.screen.PeliculaDetalleScreen
 import com.example.melonhub.ui.screen.PerfilScreen
 import com.example.melonhub.ui.screen.ReseñasScreen
+import com.example.melonhub.viewmodel.reseñasViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 
 object Rutas {
     const val HOME = "home"
@@ -35,25 +41,13 @@ object Rutas {
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: reseñasViewModel = viewModel()
 ) {
-    val p1 = pelicula(1, "Peli 1", 148, null)
-    val p2 = pelicula(2, "Peli 2", 169, null)
-    val p3 = pelicula(3, "Peli 3", 152, null)
 
-    val r1 = reseña(1, 10.0, "Excelente película, los efectos visuales son increíbles.", pelicula = p1)
-    val r2 = reseña(2, 8.0, "Muy entretenida, aunque el final es algo apresurado.", pelicula = p2)
-    val r3 = reseña(3, 6.0, "Aceptable para pasar el rato.", pelicula = p1)
-    val r4 = reseña(4, 10.0, "Una obra maestra del cine contemporáneo.", pelicula = p3)
-
-    p1.reseñas = listOf(r1, r3)
-    p2.reseñas = listOf(r2)
-    p3.reseñas = listOf(r4)
-
-    val peliculas = remember { mutableStateListOf(p1, p2, p3) }
-    val todasLasReseñas = remember { mutableStateListOf(r1, r2, r3, r4) }
-    val reseñasInicio = remember { mutableStateListOf(r1, r2, r4) }
-    val reseñasDestacadas = remember { mutableStateListOf(r1, r4) }
+    val reseñasInicio by viewModel.reseñasInicio.collectAsStateWithLifecycle()
+    val peliculas by viewModel.listapeliculas.collectAsStateWithLifecycle()
+    val reseñasDestacadas by viewModel.reseñasDestacadas.collectAsStateWithLifecycle()
 
     NavHost(
         navController = navController,
@@ -90,7 +84,7 @@ fun AppNavHost(
             val id = it.arguments?.getLong("reseñaId") ?: 1L
             DetalleScreen(
                 modifier = Modifier,
-                reseña = buscarReseña(id, todasLasReseñas),
+                reseña = viewModel.buscarReseña(id),
                 onEditClick = { navController.navigate(Rutas.editarReseñaConId(id)) }
             )
         }
@@ -102,7 +96,7 @@ fun AppNavHost(
             val id = it.arguments?.getLong("peliculaId") ?: 1L
             PeliculaDetalleScreen(
                 modifier = Modifier,
-                pelicula = buscarPelicula(id, peliculas),
+                pelicula = viewModel.buscarPelicula(id),
                 onReseñaClick = { reseñaId -> navController.navigate(Rutas.detalleConId(reseñaId)) }
             )
         }
@@ -113,33 +107,7 @@ fun AppNavHost(
                 reseñaInicial = null,
                 peliculas = peliculas,
                 onSaveClick = { nuevaReseña ->
-                    val tituloBusqueda = nuevaReseña.titulo.trim()
-                    var peliculaMatch = peliculas.find { it.titulo.equals(tituloBusqueda, ignoreCase = true) }
-                    if (peliculaMatch == null) {
-                        peliculaMatch = pelicula(
-                            (peliculas.maxOfOrNull { it.id } ?: 0L) + 1L,
-                            tituloBusqueda,
-                            nuevaReseña.duracion,
-                            nuevaReseña.imagen,
-                            mutableListOf()
-                        )
-                        peliculas.add(peliculaMatch)
-                    }
-
-                    val reseñaFinal = reseña(
-                        id = (todasLasReseñas.maxOfOrNull { it.id } ?: 0L) + 1L,
-                        puntuacion = nuevaReseña.puntuacion,
-                        descripcion = nuevaReseña.descripcion,
-                        usuario = nuevaReseña.usuario,
-                        pelicula = peliculaMatch,
-                        directTitulo = nuevaReseña.titulo,
-                        directDuracion = nuevaReseña.duracion,
-                        directImagen = nuevaReseña.imagen
-                    )
-                    peliculaMatch.reseñas.add(reseñaFinal)
-                    todasLasReseñas.add(reseñaFinal)
-                    reseñasInicio.add(reseñaFinal)
-
+                    viewModel.agregarReseña(nuevaReseña)
                     navController.popBackStack()
                 },
                 onCancelarClick = {
@@ -153,55 +121,13 @@ fun AppNavHost(
             arguments = listOf(navArgument("reseñaId") { type = NavType.LongType })
         ) {
             val id = it.arguments?.getLong("reseñaId") ?: 1L
-            val reseñaAEditar = buscarReseña(id, todasLasReseñas)
+            val reseñaAEditar = viewModel.buscarReseña(id)
             AñadirReseña(
                 modifier = Modifier,
                 reseñaInicial = reseñaAEditar,
                 peliculas = peliculas,
                 onSaveClick = { reseñaModificada ->
-                    val tituloBusqueda = reseñaModificada.titulo.trim()
-                    var peliculaMatch = peliculas.find { it.titulo.equals(tituloBusqueda, ignoreCase = true) }
-                    if (peliculaMatch == null) {
-                        peliculaMatch = pelicula(
-                            (peliculas.maxOfOrNull { it.id } ?: 0L) + 1L,
-                            tituloBusqueda,
-                            reseñaModificada.duracion,
-                            reseñaModificada.imagen,
-                            mutableListOf()
-                        )
-                        peliculas.add(peliculaMatch)
-                    }
-
-                    val index = todasLasReseñas.indexOfFirst { r -> r.id == id }
-                    val reseñaFinal = reseña(
-                        id = id,
-                        puntuacion = reseñaModificada.puntuacion,
-                        descripcion = reseñaModificada.descripcion,
-                        usuario = reseñaModificada.usuario,
-                        pelicula = peliculaMatch,
-                        directTitulo = reseñaModificada.titulo,
-                        directDuracion = reseñaModificada.duracion,
-                        directImagen = reseñaModificada.imagen
-                    )
-                    if (index != -1) {
-                        todasLasReseñas[index] = reseñaFinal
-                    }
-
-                    val indexInicio = reseñasInicio.indexOfFirst { r -> r.id == id }
-                    if (indexInicio != -1) {
-                        reseñasInicio[indexInicio] = reseñaFinal
-                    }
-
-                    val indexDestacada = reseñasDestacadas.indexOfFirst { r -> r.id == id }
-                    if (indexDestacada != -1) {
-                        reseñasDestacadas[indexDestacada] = reseñaFinal
-                    }
-
-                    if (!peliculaMatch.reseñas.contains(reseñaFinal)) {
-                        peliculaMatch.reseñas.removeIf { r -> r.id == id }
-                        peliculaMatch.reseñas.add(reseñaFinal)
-                    }
-
+                    viewModel.editarReseña(id, reseñaModificada)
                     navController.popBackStack()
                 },
                 onCancelarClick = {
@@ -210,12 +136,4 @@ fun AppNavHost(
             )
         }
     }
-}
-
-fun buscarPelicula(id: Long, lista: List<pelicula>): pelicula {
-    return lista.find { it.id == id } ?: lista.first()
-}
-
-fun buscarReseña(id: Long, lista: List<reseña>): reseña {
-    return lista.find { it.id == id } ?: lista.first()
 }
